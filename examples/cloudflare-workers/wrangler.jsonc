@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ssojet-hono-example",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-01",
+  // Deliberately NO "compatibility_flags": ["nodejs_compat"].
+  // @ssojet/hono and @ssojet/auth-core are built on Web Standards only
+  // (Web Crypto, fetch, Request/Response) with zero node: imports, so this
+  // Worker needs no Node compatibility shim. That is the whole point.
+  "observability": { "enabled": true }
+}
