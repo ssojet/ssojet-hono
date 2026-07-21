@@ -48,7 +48,7 @@ Modern apps run at the edge for sub-millisecond routing — but bolting enterpri
 - 🎯 **Five lines to secure an app.** Login, logout, callback, session, and route protection — all from one `ssojet()` call.
 - 🔒 **Secure by construction.** PKCE, JWKS-verified ID tokens, encrypted stateless sessions, CSRF & replay defense, open-redirect protection — on by default, not opt-in.
 - 🗄️ **No database required.** Sessions are stateless encrypted cookies. Nothing to provision to get started.
-- 🔄 **Migrating from Auth0?** The API mirrors [`@auth0/auth0-hono`](https://github.com/auth0/auth0-hono) — it's close to a find-and-replace.
+- 🔄 **Tokens & sessions handled for you.** Automatic refresh, key rotation, and cookie chunking — you never touch the crypto.
 - 🧩 **Typed out of the box.** `c.var.ssojet.user` is fully typed on a plain `new Hono()` — no generics to wire up.
 
 ---
@@ -207,18 +207,6 @@ Enterprise-grade defenses, on by default:
 > **Honest limitation:** SSOJet does not yet advertise an OpenID Connect `end_session_endpoint`. Today `GET /auth/logout` clears the **local** session cookie only — the identity-provider session survives, so a later login may not re-prompt. The SDK reads discovery at runtime, so **full RP-initiated logout activates automatically the moment SSOJet ships the endpoint** — no code change or upgrade needed.
 
 `GET /auth/logout` accepts `?returnTo=/path` for where to land afterward.
-
----
-
-## Migrating from `@auth0/auth0-hono`
-
-The surface tracks Auth0's — `requiresAuth`, `claimEquals`, `claimIncludes`, `getAccessToken`, and the `/auth/login|callback|logout` layout:
-
-| Auth0 | SSOJet |
-|---|---|
-| `auth0()` | `ssojet()` |
-| `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, … | `SSOJET_DOMAIN`, `SSOJET_CLIENT_ID`, … |
-| `c.var.auth0.user` | `c.var.ssojet.user` |
 
 ---
 
