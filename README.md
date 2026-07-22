@@ -10,11 +10,16 @@
 **Enterprise Authentication & OpenID Connect (OIDC) middleware for Hono**
 
 Authenticate users, protect routes, manage sessions, and add Enterprise SSO to your Hono application in minutes.
-
 <p>
-  <a href="https://www.npmjs.com/package/@ssojet/hono"><img src="https://img.shields.io/npm/v/@ssojet/hono.svg" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/@ssojet/hono"><img src="https://img.shields.io/npm/dm/@ssojet/hono.svg" alt="npm downloads"></a>
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://www.npmjs.com/package/@ssojet/hono">
+    <img src="https://img.shields.io/npm/v/%40ssojet%2Fhono" alt="npm version">
+  </a>
+  <a href="https://www.npmjs.com/package/@ssojet/hono">
+    <img src="https://img.shields.io/npm/dm/%40ssojet%2Fhono" alt="npm downloads">
+  </a>
+  <a href="https://opensource.org/licenses/MIT">
+    <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT">
+  </a>
 </p>
 
 📚 **Documentation:** https://ssojet.com/docs
