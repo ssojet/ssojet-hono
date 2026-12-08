@@ -1,4 +1,4 @@
-import { SSOJetClient, ConfigError, type SSOJetConfigInput } from '@ssojet/server-js'
+import { ConfigError, SSOJetClient, type SSOJetConfigInput } from '@ssojet/server-js'
 import type { SsojetOptions } from './types.js'
 
 /** An environment source: Workers `c.env`, Node `process.env`, or a plain record. */
@@ -29,19 +29,30 @@ export function resolveConfigInput(options: SsojetOptions, env: EnvRecord): SSOJ
   if (!clientSecret) missing.push('SSOJET_CLIENT_SECRET')
   if (!appBaseUrl) missing.push('APP_BASE_URL')
   if (!sessionSecrets || sessionSecrets.length === 0) missing.push('SSOJET_SESSION_ENCRYPTION_KEY')
-  if (missing.length > 0) {
-    throw new ConfigError(`Missing SSOJet configuration: ${missing.join(', ')}. Set them as environment variables or pass them to ssojet().`)
+  if (
+    !domain ||
+    !clientId ||
+    !clientSecret ||
+    !appBaseUrl ||
+    !sessionSecrets ||
+    missing.length > 0
+  ) {
+    throw new ConfigError(
+      `Missing SSOJet configuration: ${missing.join(', ')}. Set them as environment variables or pass them to ssojet().`,
+    )
   }
 
   return {
-    domain: domain!,
-    clientId: clientId!,
-    clientSecret: clientSecret!,
-    appBaseUrl: appBaseUrl!,
-    sessionSecrets: sessionSecrets!,
+    domain,
+    clientId,
+    clientSecret,
+    appBaseUrl,
+    sessionSecrets,
     ...(options.scope ? { scope: options.scope } : {}),
     ...(options.authorizationParams ? { authorizationParams: options.authorizationParams } : {}),
-    ...(options.clockToleranceSec !== undefined ? { clockToleranceSec: options.clockToleranceSec } : {}),
+    ...(options.clockToleranceSec !== undefined
+      ? { clockToleranceSec: options.clockToleranceSec }
+      : {}),
     ...(options.sessionTtlSec !== undefined ? { sessionTtlSec: options.sessionTtlSec } : {}),
   }
 }

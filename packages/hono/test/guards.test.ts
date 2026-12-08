@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { Hono } from 'hono'
 import { clearDiscoveryCache, clearJwksCache } from '@ssojet/server-js'
+import { Hono } from 'hono'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _resetClientCache } from '../src/config.js'
-import { ssojet } from '../src/middleware.js'
 import { requiresAuth } from '../src/guards.js'
-import { TEST_OPTIONS, cookieHeader } from './helpers.js'
+import { ssojet } from '../src/middleware.js'
+import { cookieHeader, TEST_OPTIONS } from './helpers.js'
 import { createMockIdp, type MockIdp } from './mock-idp.js'
 
 /** Inline app — ssojet() plus a requiresAuth-guarded /protected route. */
@@ -18,8 +18,11 @@ function buildTestApp() {
 let mock: MockIdp
 let restore: () => void
 beforeEach(async () => {
-  clearDiscoveryCache(); clearJwksCache(); _resetClientCache()
-  mock = await createMockIdp(); restore = mock.install()
+  clearDiscoveryCache()
+  clearJwksCache()
+  _resetClientCache()
+  mock = await createMockIdp()
+  restore = mock.install()
 })
 afterEach(() => restore())
 
@@ -27,7 +30,9 @@ async function login(app: ReturnType<typeof buildTestApp>) {
   const l = await app.request('/auth/login')
   const u = new URL(l.headers.get('location')!)
   mock.idTokenOverrides = { nonce: u.searchParams.get('nonce') }
-  const cb = await app.request(`/auth/callback?code=c&state=${u.searchParams.get('state')}`, { headers: { cookie: cookieHeader(l.headers.getSetCookie()) } })
+  const cb = await app.request(`/auth/callback?code=c&state=${u.searchParams.get('state')}`, {
+    headers: { cookie: cookieHeader(l.headers.getSetCookie()) },
+  })
   return cookieHeader(cb.headers.getSetCookie())
 }
 
@@ -41,7 +46,9 @@ describe('requiresAuth', () => {
   })
 
   it('returns 401 JSON for an unauthenticated API request', async () => {
-    const res = await buildTestApp().request('/protected', { headers: { accept: 'application/json' } })
+    const res = await buildTestApp().request('/protected', {
+      headers: { accept: 'application/json' },
+    })
     expect(res.status).toBe(401)
     expect(await res.json()).toEqual({ error: 'unauthorized' })
   })
@@ -55,7 +62,9 @@ describe('requiresAuth', () => {
   })
 
   it('preserves the query string in returnTo when redirecting a browser', async () => {
-    const res = await buildTestApp().request('/protected?range=30d&tab=a', { headers: { accept: 'text/html' } })
+    const res = await buildTestApp().request('/protected?range=30d&tab=a', {
+      headers: { accept: 'text/html' },
+    })
     expect(res.status).toBe(302)
     const loc = new URL(res.headers.get('location')!, 'https://myapp.com')
     expect(loc.pathname).toBe('/auth/login')

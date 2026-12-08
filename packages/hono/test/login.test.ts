@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { Hono } from 'hono'
 import { clearDiscoveryCache, clearJwksCache } from '@ssojet/server-js'
+import { Hono } from 'hono'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _resetClientCache } from '../src/config.js'
 import { ssojet } from '../src/middleware.js'
 import { TEST_OPTIONS } from './helpers.js'
@@ -18,8 +18,11 @@ let mock: MockIdp
 let restore: () => void
 
 beforeEach(async () => {
-  clearDiscoveryCache(); clearJwksCache(); _resetClientCache()
-  mock = await createMockIdp(); restore = mock.install()
+  clearDiscoveryCache()
+  clearJwksCache()
+  _resetClientCache()
+  mock = await createMockIdp()
+  restore = mock.install()
 })
 afterEach(() => restore())
 

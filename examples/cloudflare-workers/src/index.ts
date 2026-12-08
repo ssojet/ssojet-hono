@@ -1,5 +1,5 @@
+import { getAccessToken, requiresAuth, ssojet } from '@ssojet/hono'
 import { Hono } from 'hono'
-import { ssojet, requiresAuth, getAccessToken } from '@ssojet/hono'
 
 const app = new Hono()
 

@@ -36,7 +36,11 @@ export function claimIncludes(claim: string, ...values: unknown[]): MiddlewareHa
   return async (c, next) => {
     const user = ctx(c).user
     const actual = user?.[claim]
-    const list = Array.isArray(actual) ? actual : typeof actual === 'string' ? actual.split(' ') : []
+    const list = Array.isArray(actual)
+      ? actual
+      : typeof actual === 'string'
+        ? actual.split(' ')
+        : []
     if (!user || !values.every((v) => list.includes(v))) return c.json({ error: 'forbidden' }, 403)
     return next()
   }

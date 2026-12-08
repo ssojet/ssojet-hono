@@ -1,12 +1,16 @@
-import { describe, it, expect } from 'vitest'
-import { Hono } from 'hono'
-import { getCookie } from 'hono/cookie'
-import {
-  writeSessionCookie, readSessionCookie, clearSessionCookie,
-  writeTransactionCookie, readTransactionCookie, clearTransactionCookie,
-  SESSION_COOKIE, TX_COOKIE,
-} from '../src/cookies.js'
 import { MAX_COOKIE_BYTES } from '@ssojet/server-js'
+import { Hono } from 'hono'
+import { describe, expect, it } from 'vitest'
+import {
+  clearSessionCookie,
+  clearTransactionCookie,
+  readSessionCookie,
+  readTransactionCookie,
+  SESSION_COOKIE,
+  TX_COOKIE,
+  writeSessionCookie,
+  writeTransactionCookie,
+} from '../src/cookies.js'
 
 function app() {
   return new Hono()
@@ -15,7 +19,10 @@ function app() {
 describe('session cookie', () => {
   it('writes a small session as a single cookie with the right attributes', async () => {
     const a = app()
-    a.get('/', (c) => { writeSessionCookie(c, 'sealed-value', { secure: true, ttlSec: 3600 }); return c.text('ok') })
+    a.get('/', (c) => {
+      writeSessionCookie(c, 'sealed-value', { secure: true, ttlSec: 3600 })
+      return c.text('ok')
+    })
     const res = await a.request('/')
     const setCookies = res.headers.getSetCookie()
     expect(setCookies.length).toBe(1)
@@ -29,7 +36,10 @@ describe('session cookie', () => {
 
   it('omits Secure when not secure', async () => {
     const a = app()
-    a.get('/', (c) => { writeSessionCookie(c, 'v', { secure: false, ttlSec: 3600 }); return c.text('ok') })
+    a.get('/', (c) => {
+      writeSessionCookie(c, 'v', { secure: false, ttlSec: 3600 })
+      return c.text('ok')
+    })
     const cookie = (await a.request('/')).headers.getSetCookie()[0]!
     expect(cookie).not.toContain('Secure')
   })
@@ -37,7 +47,10 @@ describe('session cookie', () => {
   it('splits an oversized session across numbered chunk cookies and reads it back', async () => {
     const big = 'x'.repeat(MAX_COOKIE_BYTES * 2 + 10)
     const a = app()
-    a.get('/set', (c) => { writeSessionCookie(c, big, { secure: true, ttlSec: 3600 }); return c.text('ok') })
+    a.get('/set', (c) => {
+      writeSessionCookie(c, big, { secure: true, ttlSec: 3600 })
+      return c.text('ok')
+    })
     a.get('/get', (c) => c.text(readSessionCookie(c) ?? 'MISSING'))
 
     const setRes = await a.request('/set')
@@ -64,7 +77,10 @@ describe('session cookie', () => {
 
   it('clears the base cookie and a range of chunk cookies', async () => {
     const a = app()
-    a.get('/', (c) => { clearSessionCookie(c); return c.text('ok') })
+    a.get('/', (c) => {
+      clearSessionCookie(c)
+      return c.text('ok')
+    })
     const cookies = (await a.request('/')).headers.getSetCookie()
     // base + a few chunk slots, all Max-Age=0
     expect(cookies.some((c) => c.startsWith(`${SESSION_COOKIE}=`))).toBe(true)
@@ -75,7 +91,10 @@ describe('session cookie', () => {
 describe('transaction cookie', () => {
   it('writes and reads the tx cookie with a short maxAge', async () => {
     const a = app()
-    a.get('/set', (c) => { writeTransactionCookie(c, 'tx-sealed', { secure: true }); return c.text('ok') })
+    a.get('/set', (c) => {
+      writeTransactionCookie(c, 'tx-sealed', { secure: true })
+      return c.text('ok')
+    })
     a.get('/get', (c) => c.text(readTransactionCookie(c) ?? 'MISSING'))
     const setCookie = (await a.request('/set')).headers.getSetCookie()[0]!
     expect(setCookie).toContain(`${TX_COOKIE}=tx-sealed`)
@@ -86,7 +105,10 @@ describe('transaction cookie', () => {
 
   it('clears the tx cookie', async () => {
     const a = app()
-    a.get('/', (c) => { clearTransactionCookie(c); return c.text('ok') })
+    a.get('/', (c) => {
+      clearTransactionCookie(c)
+      return c.text('ok')
+    })
     const cookie = (await a.request('/')).headers.getSetCookie()[0]!
     expect(cookie).toContain(`${TX_COOKIE}=`)
     expect(cookie).toContain('Max-Age=0')

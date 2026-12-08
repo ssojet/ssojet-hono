@@ -1,11 +1,15 @@
-import type { Context, MiddlewareHandler } from 'hono'
 import { CallbackError, type SSOJetClient } from '@ssojet/server-js'
-import { getClient, type EnvRecord } from './config.js'
-import type { SsojetOptions, SSOJetContextValue } from './types.js'
+import type { Context, MiddlewareHandler } from 'hono'
+import { type EnvRecord, getClient } from './config.js'
 import {
-  writeSessionCookie, readSessionCookie, clearSessionCookie,
-  writeTransactionCookie, readTransactionCookie, clearTransactionCookie,
+  clearSessionCookie,
+  clearTransactionCookie,
+  readSessionCookie,
+  readTransactionCookie,
+  writeSessionCookie,
+  writeTransactionCookie,
 } from './cookies.js'
+import type { SSOJetContextValue, SsojetOptions } from './types.js'
 
 const LOGIN_PATH = '/auth/login'
 const CALLBACK_PATH = '/auth/callback'
@@ -33,7 +37,9 @@ export function clientFor(c: Context): SSOJetClient {
 function envFrom(c: Context): EnvRecord {
   // Workers put bindings on c.env; Node exposes process.env. Merge, options-first later.
   const fromContext = (c.env ?? {}) as EnvRecord
-  const fromProcess = (typeof process !== 'undefined' && process.env ? process.env : {}) as EnvRecord
+  const fromProcess = (
+    typeof process !== 'undefined' && process.env ? process.env : {}
+  ) as EnvRecord
   return { ...fromProcess, ...fromContext }
 }
 
@@ -94,7 +100,10 @@ async function handleCallback(c: Context, client: SSOJetClient): Promise<Respons
       error: c.req.query('error'),
       error_description: c.req.query('error_description'),
     })
-    writeSessionCookie(c, sessionCookie, { secure: isSecure(client), ttlSec: client.config.sessionTtlSec })
+    writeSessionCookie(c, sessionCookie, {
+      secure: isSecure(client),
+      ttlSec: client.config.sessionTtlSec,
+    })
     clearTransactionCookie(c)
     return c.redirect(returnTo, 302)
   } catch (err) {
@@ -109,7 +118,11 @@ async function handleLogout(c: Context, client: SSOJetClient): Promise<Response>
   const cookie = readSessionCookie(c)
   let idToken: string | undefined
   if (cookie) {
-    try { idToken = (await client.readSession(cookie)).idToken } catch { /* anonymous */ }
+    try {
+      idToken = (await client.readSession(cookie)).idToken
+    } catch {
+      /* anonymous */
+    }
   }
   const returnTo = c.req.query('returnTo')
   const { redirectTo } = await client.logout({

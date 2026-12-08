@@ -1,6 +1,6 @@
+import { getAccessToken, requiresAuth, ssojet } from '@ssojet/hono'
 import { Hono } from 'hono'
 import { handle } from 'hono/vercel'
-import { ssojet, requiresAuth, getAccessToken } from '@ssojet/hono'
 
 // Run this function on Vercel's Edge runtime (V8 isolates, Web Standards) —
 // the same runtime family as Cloudflare Workers. No Node compatibility needed.

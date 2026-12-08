@@ -1,5 +1,5 @@
-import { DOMAIN, CLIENT_ID, CLIENT_SECRET, SESSION_KEY } from './mock-idp.js'
 import type { SsojetOptions } from '../src/types.js'
+import { CLIENT_ID, CLIENT_SECRET, DOMAIN, SESSION_KEY } from './mock-idp.js'
 
 /** Shared ssojet() options for the test app. */
 export const TEST_OPTIONS: SsojetOptions = {
