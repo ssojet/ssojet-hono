@@ -72,7 +72,7 @@
     "hono": ">=4"
   },
   "dependencies": {
-    "@ssojet/server-js": "^0.1.0"
+    "@ssojet/server-js": "^0.2.0"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",

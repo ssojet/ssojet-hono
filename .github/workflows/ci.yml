@@ -34,7 +34,7 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm --filter @ssojet/hono check:edge
-      # TODO: add `pnpm --filter @ssojet/hono check:cjs` once @ssojet/server-js ships CJS.
+      - run: pnpm --filter @ssojet/hono check:cjs
       - name: Check package exports (publint, attw)
         if: matrix.node == 24
         run: pnpm --filter @ssojet/hono check:package

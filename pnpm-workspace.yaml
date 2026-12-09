@@ -1,7 +1,6 @@
 packages:
   - 'packages/*'
   - 'examples/*'
-allowBuilds:
-  esbuild: true
-  workerd: true
-  sharp: false
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
