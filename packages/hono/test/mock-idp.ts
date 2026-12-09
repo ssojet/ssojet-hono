@@ -1,4 +1,4 @@
-import { SignJWT, exportJWK, generateKeyPair } from 'jose'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 
 export const DOMAIN = 'test-tenant.auth.ssojet.com'
 export const ISSUER = `https://${DOMAIN}/`
@@ -23,16 +23,29 @@ export async function createMockIdp(): Promise<MockIdp> {
     idTokenOverrides: {},
     calls: [],
     supportsEndSession: false,
-    tokenResponse: { access_token: 'at-1', refresh_token: 'rt-1', token_type: 'Bearer', expires_in: 3600 },
+    tokenResponse: {
+      access_token: 'at-1',
+      refresh_token: 'rt-1',
+      token_type: 'Bearer',
+      expires_in: 3600,
+    },
     install: () => () => {},
   }
 
   async function issueIdToken(overrides: Record<string, unknown>) {
     const now = Math.floor(Date.now() / 1000)
-    return new SignJWT({ nonce: 'test-nonce', email: 'user@example.com', name: 'Test User', ...overrides })
+    return new SignJWT({
+      nonce: 'test-nonce',
+      email: 'user@example.com',
+      name: 'Test User',
+      ...overrides,
+    })
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
-      .setIssuer(ISSUER).setAudience(CLIENT_ID).setSubject('user-1')
-      .setIssuedAt(now).setExpirationTime(now + 3600)
+      .setIssuer(ISSUER)
+      .setAudience(CLIENT_ID)
+      .setSubject('user-1')
+      .setIssuedAt(now)
+      .setExpirationTime(now + 3600)
       .sign(privateKey)
   }
 
@@ -43,7 +56,11 @@ export async function createMockIdp(): Promise<MockIdp> {
       const method = init?.method ?? 'GET'
       const body = typeof init?.body === 'string' ? init.body : undefined
       mock.calls.push({ url, method, body })
-      const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json' } })
+      const json = (d: unknown, s = 200) =>
+        new Response(JSON.stringify(d), {
+          status: s,
+          headers: { 'content-type': 'application/json' },
+        })
 
       if (url.endsWith('/.well-known/openid-configuration')) {
         const doc: Record<string, unknown> = {
@@ -64,7 +81,9 @@ export async function createMockIdp(): Promise<MockIdp> {
       }
       return json({ error: 'not_found' }, 404)
     }) as typeof fetch
-    return () => { globalThis.fetch = original }
+    return () => {
+      globalThis.fetch = original
+    }
   }
 
   return mock

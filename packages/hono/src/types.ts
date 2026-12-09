@@ -1,4 +1,4 @@
-import type { SSOJetConfigInput, SessionData, UserClaims } from '@ssojet/server-js'
+import type { SessionData, SSOJetConfigInput, UserClaims } from '@ssojet/server-js'
 
 /** Value placed on `c.var.ssojet` for every request. */
 export interface SSOJetContextValue {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { resolveConfigInput } from '../src/config.js'
 
 const env = {
@@ -25,7 +25,15 @@ describe('resolveConfigInput', () => {
   })
 
   it('prefers options.sessionSecrets over the env key', () => {
-    const c = resolveConfigInput({ sessionSecrets: ['k1-that-is-at-least-32-characters!!!', 'k2-that-is-at-least-32-characters!!!'] }, env)
+    const c = resolveConfigInput(
+      {
+        sessionSecrets: [
+          'k1-that-is-at-least-32-characters!!!',
+          'k2-that-is-at-least-32-characters!!!',
+        ],
+      },
+      env,
+    )
     expect(c.sessionSecrets).toHaveLength(2)
   })
 
@@ -35,7 +43,10 @@ describe('resolveConfigInput', () => {
   })
 
   it('passes scope and authorizationParams through', () => {
-    const c = resolveConfigInput({ scope: 'openid email', authorizationParams: { connection: 'okta' } }, env)
+    const c = resolveConfigInput(
+      { scope: 'openid email', authorizationParams: { connection: 'okta' } },
+      env,
+    )
     expect(c.scope).toBe('openid email')
     expect(c.authorizationParams).toEqual({ connection: 'okta' })
   })

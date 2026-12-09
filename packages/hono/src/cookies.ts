@@ -1,6 +1,6 @@
-import type { Context } from 'hono'
-import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import { chunkValue, joinChunks, MAX_COOKIE_BYTES } from '@ssojet/server-js'
+import type { Context } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 
 export const SESSION_COOKIE = '__ssojet_session'
 export const TX_COOKIE = '__ssojet_tx'
@@ -33,12 +33,17 @@ function presentChunkIndices(c: Context): number[] {
   return out
 }
 
-export function writeSessionCookie(c: Context, sealed: string, opts: { secure: boolean; ttlSec: number }): void {
+export function writeSessionCookie(
+  c: Context,
+  sealed: string,
+  opts: { secure: boolean; ttlSec: number },
+): void {
   const chunks = chunkValue(sealed)
   const present = presentChunkIndices(c)
 
-  if (chunks.length === 1) {
-    setCookie(c, SESSION_COOKIE, chunks[0]!, { ...base(opts.secure), maxAge: opts.ttlSec })
+  const [first] = chunks
+  if (chunks.length === 1 && first !== undefined) {
+    setCookie(c, SESSION_COOKIE, first, { ...base(opts.secure), maxAge: opts.ttlSec })
     for (const i of present) deleteCookie(c, `${SESSION_COOKIE}.${i}`, { path: '/' })
     return
   }
@@ -70,7 +75,11 @@ export function clearSessionCookie(c: Context): void {
   for (const i of presentChunkIndices(c)) deleteCookie(c, `${SESSION_COOKIE}.${i}`, { path: '/' })
 }
 
-export function writeTransactionCookie(c: Context, sealed: string, opts: { secure: boolean }): void {
+export function writeTransactionCookie(
+  c: Context,
+  sealed: string,
+  opts: { secure: boolean },
+): void {
   setCookie(c, TX_COOKIE, sealed, { ...base(opts.secure), maxAge: TX_MAX_AGE_SEC })
 }
 
