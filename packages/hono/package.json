@@ -1,6 +1,6 @@
 {
   "name": "@ssojet/hono",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Add SSOJet authentication to a Hono app in five lines. Edge-native.",
   "keywords": [
     "hono",
