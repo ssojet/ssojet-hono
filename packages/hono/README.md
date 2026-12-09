@@ -73,12 +73,34 @@ Mount `ssojet()` on `*` so it runs for every request. `c.var.ssojet` is typed au
 
 ## API
 
-- **`ssojet(options?)`** — mounts `GET /auth/login`, `GET /auth/callback`, `GET /auth/logout`, and attaches `{ user, isAuthenticated, session }` to `c.var.ssojet`. Configuration is read from the environment, or passed explicitly.
+- **`ssojet(options?)`** — mounts `GET /auth/login`, `GET /auth/callback`, `GET /auth/logout`, `GET /auth/session`, and attaches `{ user, isAuthenticated, session }` to `c.var.ssojet`. Configuration is read from the environment, or passed explicitly.
 - **`requiresAuth()`** — protects a route. Unauthenticated browsers are redirected to login; API requests receive `401`.
 - **`claimEquals(claim, value)`** / **`claimIncludes(claim, ...values)`** — authorization checks; a failed check returns `403`.
 - **`getAccessToken(c)`** — returns a valid access token, refreshing it if necessary.
 
-`/auth/login` accepts `returnTo` and forwards `connection`, `organization`, `login_hint`, and `prompt` to SSOJet — useful for routing to a specific enterprise connection.
+`/auth/login` accepts `returnTo` and forwards `connection_id`, `login_hint`, `connection`, `organization`, and `prompt` to SSOJet. To send a user straight to one customer's identity provider, pass `connection_id`; to route by email domain, pass `login_hint`.
+
+### Session endpoint
+
+`GET /auth/session` tells a browser app who is signed in. It is what [`@ssojet/react`](https://github.com/ssojet/ssojet-react) calls. It always answers `200` with JSON and `Cache-Control: no-store`:
+
+```json
+{ "isAuthenticated": true,
+  "user": { "sub": "...", "email": "...", "name": "...", "claims": {} },
+  "expiresAt": 1730000000 }
+```
+
+Signed out, or with an invalid or expired cookie: `{ "isAuthenticated": false, "user": null }`. Tokens are never returned; they stay in the encrypted, `httpOnly` session cookie.
+
+If the browser app is served from a different origin than this API (for example `app.example.com` and `api.example.com`), allow that one origin with credentials, and nothing wider:
+
+```ts
+import { cors } from 'hono/cors'
+
+app.use('/auth/session', cors({ origin: 'https://app.example.com', credentials: true }))
+```
+
+The session cookie is `SameSite=Lax`, so the app and the API must share a registrable domain (`app.example.com` and `api.example.com` do; `example.com` and `example-api.net` do not).
 
 Full reference: [ssojet.com/docs](https://ssojet.com/docs).
 

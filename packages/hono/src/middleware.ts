@@ -14,8 +14,21 @@ import type { SSOJetContextValue, SsojetOptions } from './types.js'
 const LOGIN_PATH = '/auth/login'
 const CALLBACK_PATH = '/auth/callback'
 const LOGOUT_PATH = '/auth/logout'
-/** Query params forwarded from /auth/login to the IdP as authorizationParams. */
-const FORWARDED_PARAMS = ['connection', 'organization', 'login_hint', 'prompt']
+const SESSION_PATH = '/auth/session'
+/**
+ * Query params forwarded from /auth/login to the IdP as authorizationParams.
+ * `connection_id` sends the user straight to one customer's identity provider
+ * and `login_hint` routes by email domain; these are the two SSOJet reads for
+ * routing a login. `connection` and `organization` are kept so existing links
+ * keep passing them through unchanged.
+ */
+const FORWARDED_PARAMS = ['connection_id', 'connection', 'organization', 'login_hint', 'prompt']
+
+/**
+ * ID-token claims that describe the token, not the user. Left out of the
+ * /auth/session body: a browser has no use for them.
+ */
+const PROTOCOL_CLAIMS = new Set(['nonce', 'at_hash', 'c_hash', 'auth_time', 'azp', 'sid'])
 
 /**
  * Per-request resolved client, keyed by the Hono Context object (the same
@@ -56,6 +69,7 @@ export function ssojet(options: SsojetOptions = {}): MiddlewareHandler {
     if (path === LOGIN_PATH) return handleLogin(c, client)
     if (path === CALLBACK_PATH) return handleCallback(c, client)
     if (path === LOGOUT_PATH) return handleLogout(c, client)
+    if (path === SESSION_PATH) return handleSession(c, client)
 
     await populateSession(c, client)
     await next()
@@ -132,4 +146,68 @@ async function handleLogout(c: Context, client: SSOJetClient): Promise<Response>
   clearSessionCookie(c)
   clearTransactionCookie(c)
   return c.redirect(redirectTo, 302)
+}
+
+/** Body of GET /auth/session. The same shape in every SSOJet adapter. */
+export interface SessionResponse {
+  isAuthenticated: boolean
+  user: {
+    sub: string
+    email?: string
+    name?: string
+    /** Every other ID-token claim about the user. Never a token. */
+    claims: Record<string, unknown>
+  } | null
+  /** Access-token expiry, epoch seconds. Present only when authenticated. */
+  expiresAt?: number
+}
+
+/**
+ * GET /auth/session: tells a browser app (e.g. @ssojet/react) who is signed in.
+ *
+ * Always 200 and JSON, so a logged-out user is an answer and not an error.
+ * Never returns the access, refresh or ID token: they stay inside the
+ * encrypted, httpOnly cookie. `no-store` keeps the answer out of every cache,
+ * since it differs per user.
+ */
+async function handleSession(c: Context, client: SSOJetClient): Promise<Response> {
+  c.header('Cache-Control', 'no-store, max-age=0')
+  c.header('Pragma', 'no-cache')
+  c.header('Vary', 'Cookie')
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+    c.header('Allow', 'GET, HEAD')
+    return c.json({ error: 'method_not_allowed' }, 405)
+  }
+
+  const cookie = readSessionCookie(c)
+  if (cookie) {
+    try {
+      const session = await client.readSession(cookie)
+      return c.json(toSessionResponse(session.user, session.expiresAt))
+    } catch {
+      // Invalid, expired or another tenant's cookie: answer "signed out".
+    }
+  }
+  const anonymous: SessionResponse = { isAuthenticated: false, user: null }
+  return c.json(anonymous)
+}
+
+function toSessionResponse(
+  user: Record<string, unknown> & { sub: string },
+  expiresAt: number,
+): SessionResponse {
+  const claims: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(user)) {
+    if (!PROTOCOL_CLAIMS.has(k)) claims[k] = v
+  }
+  return {
+    isAuthenticated: true,
+    user: {
+      sub: user.sub,
+      ...(typeof user.email === 'string' ? { email: user.email } : {}),
+      ...(typeof user.name === 'string' ? { name: user.name } : {}),
+      claims,
+    },
+    expiresAt,
+  }
 }
