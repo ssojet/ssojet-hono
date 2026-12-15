@@ -8,6 +8,6 @@ export {
   TokenError,
 } from '@ssojet/server-js'
 export { claimEquals, claimIncludes, requiresAuth } from './guards.js'
-export { ssojet } from './middleware.js'
+export { type SessionResponse, ssojet } from './middleware.js'
 export { getAccessToken } from './token.js'
 export type { SSOJetContextValue, SSOJetVars, SsojetOptions } from './types.js'
