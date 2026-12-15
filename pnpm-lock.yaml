@@ -94,8 +94,8 @@ importers:
   packages/hono:
     dependencies:
       '@ssojet/server-js':
-        specifier: ^0.2.0
-        version: 0.2.0
+        specifier: ^0.3.0
+        version: 0.3.0
     devDependencies:
       '@arethetypeswrong/cli':
         specifier: 0.18.5
@@ -1046,8 +1046,8 @@ packages:
   '@ssojet/server-js@0.1.1':
     resolution: {integrity: sha512-2xDVBfH2rV7XjT/2Wm1jEyaHk8F038aP4oEeYbiYgdGH439sr97bMFKtuABFO0e5FEyqO6pCk3MjpN1tnYp9NQ==}
 
-  '@ssojet/server-js@0.2.0':
-    resolution: {integrity: sha512-/9kcCn9t0YXtfgYUe+LsSr8uAl73lVU9q+I8cM6TYE+J8aibijE0bb02T4AjuYhVtyRwxXh0G7JQTszTtUUuWA==}
+  '@ssojet/server-js@0.3.0':
+    resolution: {integrity: sha512-s6SzlZzI7nPIZAtPdxB7bc92bgtmtmJQGkq8bDVYxxqJx1IGikc0+Hn28qqHewdSTPSuNVTBwx9dMY1bZumxRg==}
     engines: {node: '>=20'}
 
   '@standard-schema/spec@1.1.0':
@@ -3391,7 +3391,7 @@ snapshots:
     dependencies:
       jose: 6.2.3
 
-  '@ssojet/server-js@0.2.0':
+  '@ssojet/server-js@0.3.0':
     dependencies:
       jose: 6.2.3
 
