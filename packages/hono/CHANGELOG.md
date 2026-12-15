@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 This file is maintained by [release-please](https://github.com/googleapis/release-please)
 from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.3.1](https://github.com/ssojet/ssojet-hono/compare/v0.3.0...v0.3.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** require @ssojet/server-js 0.3.0 ([8c808cf](https://github.com/ssojet/ssojet-hono/commit/8c808cfda484e206db285188684e636f3210b7c6))
+* **deps:** require @ssojet/server-js 0.3.0 ([c418d07](https://github.com/ssojet/ssojet-hono/commit/c418d0756c6d3321def128a5acd0de7dd59f052f))
+
 ## [0.3.0](https://github.com/ssojet/ssojet-hono/compare/v0.2.0...v0.3.0) (2026-12-15)
 
 
