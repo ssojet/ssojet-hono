@@ -133,6 +133,15 @@ app.get("/profile",
 export default app;
 ```
 
+`export default app` starts the app on Cloudflare Workers, Bun and Deno. On Node.js,
+install `@hono/node-server` and start a server instead:
+
+```ts
+import { serve } from "@hono/node-server";
+
+serve({ fetch: app.fetch, port: 3000 });
+```
+
 That's it.
 
 ---
@@ -174,7 +183,11 @@ GET /auth/login
 GET /auth/callback
 
 GET /auth/logout
+
+GET /auth/session
 ```
+
+`/auth/session` returns `{ isAuthenticated, user, expiresAt }` as JSON (never tokens); it is what `@ssojet/react` calls.
 
 and exposes
 
@@ -198,7 +211,7 @@ inside every request.
 
 | Runtime | Supported |
 |----------|:---------:|
-| Node.js 18+ | ✅ |
+| Node.js 20+ | ✅ |
 | Bun | ✅ |
 | Deno | ✅ |
 | Cloudflare Workers | ✅ |

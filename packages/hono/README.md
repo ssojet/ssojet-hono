@@ -22,7 +22,7 @@
 
 ---
 
-`@ssojet/hono` adds SSOJet single sign-on to a [Hono](https://hono.dev) application. One middleware call mounts the login, callback, and logout routes, manages the session, and exposes the authenticated user on the request context.
+`@ssojet/hono` adds SSOJet single sign-on to a [Hono](https://hono.dev) application. One middleware call mounts the login, callback, logout, and session routes, manages the session, and exposes the authenticated user on the request context.
 
 Because it is built on Web Standards with no `node:` imports, the same code runs on Node.js, Bun, Deno, Cloudflare Workers, and Vercel Edge.
 
@@ -35,6 +35,15 @@ app.use('*', ssojet())
 app.get('/profile', requiresAuth(), (c) => c.json(c.var.ssojet.user))
 
 export default app
+```
+
+`export default app` is how Cloudflare Workers, Bun and Deno start a Hono app. Node.js
+needs a server: install `@hono/node-server` and replace the last line with
+
+```ts
+import { serve } from '@hono/node-server'
+
+serve({ fetch: app.fetch, port: 3000 })
 ```
 
 ## Installation
@@ -108,7 +117,7 @@ Full reference: [ssojet.com/docs](https://ssojet.com/docs).
 
 The same build runs everywhere, with no compatibility flags:
 
-| Node.js 18+ | Bun | Deno | Cloudflare Workers | Vercel Edge |
+| Node.js 20+ | Bun | Deno | Cloudflare Workers | Vercel Edge |
 |:---:|:---:|:---:|:---:|:---:|
 | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -116,11 +125,11 @@ The same build runs everywhere, with no compatibility flags:
 
 Runnable apps for each runtime, using the published package:
 
-- [Cloudflare Workers](https://github.com/ssojet/ssojet-hono/tree/master/examples/cloudflare-workers)
-- [Vercel Edge](https://github.com/ssojet/ssojet-hono/tree/master/examples/vercel-edge)
-- [Node.js](https://github.com/ssojet/ssojet-hono/tree/master/examples/node)
-- [Bun](https://github.com/ssojet/ssojet-hono/tree/master/examples/bun)
-- [Deno](https://github.com/ssojet/ssojet-hono/tree/master/examples/deno)
+- [Cloudflare Workers](https://github.com/ssojet/ssojet-hono/tree/main/examples/cloudflare-workers)
+- [Vercel Edge](https://github.com/ssojet/ssojet-hono/tree/main/examples/vercel-edge)
+- [Node.js](https://github.com/ssojet/ssojet-hono/tree/main/examples/node)
+- [Bun](https://github.com/ssojet/ssojet-hono/tree/main/examples/bun)
+- [Deno](https://github.com/ssojet/ssojet-hono/tree/main/examples/deno)
 
 ## Logout
 
