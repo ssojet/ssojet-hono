@@ -182,7 +182,7 @@ GET /auth/login
 
 GET /auth/callback
 
-GET /auth/logout
+POST /auth/logout   (same-origin only; GET is deprecated, see Logout)
 
 GET /auth/session
 ```
@@ -297,10 +297,54 @@ is at least 32 characters.
 
 # Logout
 
-`/auth/logout` currently clears the local application session.
+SSOJet does not currently advertise an OpenID Connect `end_session_endpoint`. Until it does, `/auth/logout` clears the local session cookie; the identity-provider session is not ended. The SDK reads the provider's discovery document at runtime, so full RP-initiated logout begins working automatically once the endpoint is available — no code change required.
 
-When SSOJet exposes the OpenID Connect
-`end_session_endpoint`, full RP-Initiated Logout will work automatically without requiring any SDK changes.
+Log out with a POST form:
+
+```html
+<form method="post" action="/auth/logout">
+  <input type="hidden" name="returnTo" value="/goodbye" />
+  <button type="submit">Log out</button>
+</form>
+```
+
+`POST /auth/logout` answers `303 See Other` with the same redirect the GET route gives. `returnTo` is read from the form field, else from the query string, and goes through the same open-redirect check as login. Form bodies over 4 KB are refused with `413`. If an earlier middleware already read the body with `c.req.parseBody()`, its result is reused.
+
+**Cross-site request protection.** The POST route only accepts requests from your own origin, using standard origin verification (OWASP CSRF Prevention Cheat Sheet, "Fetch Metadata" and "Verifying Origin With Standard Headers"):
+
+1. `Sec-Fetch-Site: same-origin` or `none` is accepted; any other value is refused.
+2. Without it, `Origin` must equal the origin of `APP_BASE_URL`.
+3. With neither header, `Referer` must be on the origin of `APP_BASE_URL`.
+4. Otherwise the answer is `403` and the session is left alone.
+
+No CSRF token is needed: browsers set these headers and page scripts cannot forge them. `APP_BASE_URL` must be the public URL users see.
+
+## GET logout is deprecated
+
+`GET /auth/logout` still works exactly as before, so existing `<a href="/auth/logout">` links keep working. It is deprecated because any other site can log your users out with it (for example with an `<img>` tag). The first GET logout in a process (or Worker isolate) prints one `console.warn`.
+
+```ts
+app.use('*', ssojet({
+  logout: {
+    allowGet: false, // GET /auth/logout answers 405 with `Allow: POST`
+    // warnOnGet: false, // or keep GET and silence the warning
+  },
+}))
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `logout.allowGet` | `true` | Serve `GET /auth/logout` (and any other non-POST method, as before). When `false`, those answer `405` with `Allow: POST`. |
+| `logout.warnOnGet` | `true` | Print the one-time deprecation warning when GET is used. |
+
+**Migrating.** Replace logout links with the form above, then set `logout: { allowGet: false }`. The next major version will default `allowGet` to `false`. A deprecated link looks like this and keeps working until then:
+
+```html
+<!-- Deprecated: works while logout.allowGet is true (the default in 0.x). -->
+<a href="/auth/logout">Log out</a>
+```
+
+**Behaviour change for POST.** Before this release, `/auth/logout` logged out on any HTTP method with no origin check. A `POST` now needs a same-origin request (see above): a cross-site form post, or a non-browser client sending none of `Sec-Fetch-Site`, `Origin` or `Referer`, gets `403`. Same-origin browser forms and `fetch()` calls are unaffected; a server-side client can send `Origin: <APP_BASE_URL>`.
 
 ---
 

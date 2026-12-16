@@ -32,7 +32,7 @@ Register `${APP_BASE_URL}/auth/callback` as an allowed callback in the [SSOJet d
 | Route | |
 |---|---|
 | `GET /` | Home — shows login state |
-| `GET /auth/login \| /auth/callback \| /auth/logout` | Mounted automatically by `ssojet()` |
+| `GET /auth/login \| /auth/callback`, `POST /auth/logout` | Mounted automatically by `ssojet()` |
 | `GET /profile` | Protected — your verified claims (JSON) |
 | `GET /api/token` | Protected — a live access token |
 
