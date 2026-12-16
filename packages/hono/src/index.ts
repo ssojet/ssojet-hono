@@ -10,4 +10,4 @@ export {
 export { claimEquals, claimIncludes, requiresAuth } from './guards.js'
 export { type SessionResponse, ssojet } from './middleware.js'
 export { getAccessToken } from './token.js'
-export type { SSOJetContextValue, SSOJetVars, SsojetOptions } from './types.js'
+export type { LogoutOptions, SSOJetContextValue, SSOJetVars, SsojetOptions } from './types.js'

@@ -9,6 +9,15 @@ import {
   writeSessionCookie,
   writeTransactionCookie,
 } from './cookies.js'
+import {
+  BodyTooLargeError,
+  isFormContentType,
+  isSameOriginRequest,
+  MAX_LOGOUT_BODY_BYTES,
+  readLimitedBody,
+  returnToFromForm,
+  warnGetLogoutOnce,
+} from './logout.js'
 import type { SSOJetContextValue, SsojetOptions } from './types.js'
 
 const LOGIN_PATH = '/auth/login'
@@ -68,7 +77,17 @@ export function ssojet(options: SsojetOptions = {}): MiddlewareHandler {
     const path = c.req.path
     if (path === LOGIN_PATH) return handleLogin(c, client)
     if (path === CALLBACK_PATH) return handleCallback(c, client)
-    if (path === LOGOUT_PATH) return handleLogout(c, client)
+    if (path === LOGOUT_PATH) {
+      if (c.req.method === 'POST') return handlePostLogout(c, client)
+      // Every other method is the legacy route, unchanged unless the app opts out.
+      if (options.logout?.allowGet === false) {
+        c.header('Allow', 'POST')
+        c.header('Cache-Control', 'no-store')
+        return c.json({ error: 'method_not_allowed' }, 405)
+      }
+      if (options.logout?.warnOnGet !== false) warnGetLogoutOnce()
+      return handleLogout(c, client, c.req.query('returnTo'), 302)
+    }
     if (path === SESSION_PATH) return handleSession(c, client)
 
     await populateSession(c, client)
@@ -128,7 +147,42 @@ async function handleCallback(c: Context, client: SSOJetClient): Promise<Respons
   }
 }
 
-async function handleLogout(c: Context, client: SSOJetClient): Promise<Response> {
+/**
+ * POST /auth/logout. Same-origin only (see logout.ts for the rules); a refused
+ * request gets 403 and its cookies are left untouched. `returnTo` comes from a
+ * urlencoded form field, else the query string.
+ */
+async function handlePostLogout(c: Context, client: SSOJetClient): Promise<Response> {
+  c.header('Cache-Control', 'no-store')
+  if (!isSameOriginRequest(c.req.raw.headers, new URL(client.config.appBaseUrl).origin)) {
+    return c.json({ error: 'forbidden' }, 403)
+  }
+  let returnTo: string | undefined
+  if (isFormContentType(c.req.header('content-type'))) {
+    if (c.req.raw.bodyUsed) {
+      // An earlier middleware already read the body through Hono; reuse its parse.
+      const parsed = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>)
+      const value = parsed.returnTo
+      returnTo = typeof value === 'string' ? value : undefined
+    } else {
+      try {
+        returnTo = returnToFromForm(await readLimitedBody(c.req.raw, MAX_LOGOUT_BODY_BYTES))
+      } catch (err) {
+        if (!(err instanceof BodyTooLargeError)) throw err
+        c.header('Connection', 'close')
+        return c.json({ error: 'payload_too_large' }, 413)
+      }
+    }
+  }
+  return handleLogout(c, client, returnTo ?? c.req.query('returnTo'), 303)
+}
+
+async function handleLogout(
+  c: Context,
+  client: SSOJetClient,
+  returnTo: string | undefined,
+  status: 302 | 303,
+): Promise<Response> {
   const cookie = readSessionCookie(c)
   let idToken: string | undefined
   if (cookie) {
@@ -138,14 +192,13 @@ async function handleLogout(c: Context, client: SSOJetClient): Promise<Response>
       /* anonymous */
     }
   }
-  const returnTo = c.req.query('returnTo')
   const { redirectTo } = await client.logout({
     ...(returnTo ? { returnTo } : {}),
     ...(idToken ? { idToken } : {}),
   })
   clearSessionCookie(c)
   clearTransactionCookie(c)
-  return c.redirect(redirectTo, 302)
+  return c.redirect(redirectTo, status)
 }
 
 /** Body of GET /auth/session. The same shape in every SSOJet adapter. */
