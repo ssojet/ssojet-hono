@@ -471,7 +471,7 @@ describe('POST /auth/logout with default options', () => {
   )
 
   it('does not print the GET deprecation warning', async () => {
-    await post(buildApp(), '/auth/logout', {})
+    await post(buildApp({ ...TEST_OPTIONS, logout: { warnOnGet: true } }), '/auth/logout', {})
     expect(warn).not.toHaveBeenCalled()
   })
 })
@@ -497,12 +497,21 @@ describe('GET /auth/logout', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('warns once per process, with no user data', async () => {
+  it('prints nothing by default', async () => {
     const app = buildApp()
+    const session = await completeLogin(app)
+    const res = await app.request('/auth/logout', { headers: { cookie: session } })
+    expect(res.status).toBe(302)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('warns once per process with warnOnGet: true, with no user data', async () => {
+    const options = { ...TEST_OPTIONS, logout: { warnOnGet: true } }
+    const app = buildApp(options)
     const session = await completeLogin(app)
     await app.request('/auth/logout?returnTo=%2Fsecret-path', { headers: { cookie: session } })
     await app.request('/auth/logout')
-    await buildApp().request('/auth/logout')
+    await buildApp(options).request('/auth/logout')
     expect(warn).toHaveBeenCalledTimes(1)
     const message = String(warn.mock.calls[0]?.[0])
     expect(message).toContain('[@ssojet/hono]')
@@ -512,7 +521,7 @@ describe('GET /auth/logout', () => {
     expect(message).not.toContain('__ssojet_session')
   })
 
-  it('can be silenced with warnOnGet: false', async () => {
+  it('stays silent with warnOnGet: false', async () => {
     const res = await buildApp({ ...TEST_OPTIONS, logout: { warnOnGet: false } }).request(
       '/auth/logout',
     )

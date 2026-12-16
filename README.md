@@ -323,13 +323,13 @@ No CSRF token is needed: browsers set these headers and page scripts cannot forg
 
 ## GET logout is deprecated
 
-`GET /auth/logout` still works exactly as before, so existing `<a href="/auth/logout">` links keep working. It is deprecated because any other site can log your users out with it (for example with an `<img>` tag). The first GET logout in a process (or Worker isolate) prints one `console.warn`.
+`GET /auth/logout` still works exactly as before, so existing `<a href="/auth/logout">` links keep working. It is deprecated because any other site can log your users out with it (for example with an `<img>` tag). Set `logout: { warnOnGet: true }` to have the first GET logout in a process (or Worker isolate) print one `console.warn` as a reminder to migrate. It is off by default, so your log output does not change.
 
 ```ts
 app.use('*', ssojet({
   logout: {
     allowGet: false, // GET /auth/logout answers 405 with `Allow: POST`
-    // warnOnGet: false, // or keep GET and silence the warning
+    // warnOnGet: true, // or keep GET and print a one-time reminder
     // trustedOrigins: ['https://app.example.com'], // a browser app on another origin
   },
 }))
@@ -338,7 +338,7 @@ app.use('*', ssojet({
 | Option | Default | Effect |
 |---|---|---|
 | `logout.allowGet` | `true` | Serve `GET /auth/logout` (and any other non-POST method, as before). When `false`, those answer `405` with `Allow: POST`. |
-| `logout.warnOnGet` | `true` | Print the one-time deprecation warning when GET is used. |
+| `logout.warnOnGet` | `false` | Print a one-time deprecation warning when GET is used. |
 | `logout.trustedOrigins` | `[]` | Extra origins allowed to POST `/auth/logout` once `allowGet` is `false`. Exact origins only (`https://app.example.com`, no path or trailing slash; `http` only for `localhost`, `127.0.0.1`, `[::1]`). A bad entry throws `ConfigError` when `ssojet()` is called. |
 
 **Browser app on another origin.** If your front end is served from a different origin than this API (for example `app.example.com` calling `api.example.com`), its logout POST is cross-origin and is refused by default once GET is off. List that origin in `logout.trustedOrigins`. Sibling subdomains count too: `same-site` is not `same-origin`.

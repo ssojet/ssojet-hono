@@ -91,7 +91,7 @@ export function ssojet(options: SsojetOptions = {}): MiddlewareHandler {
       // GET is on (the default): every method, POST included, is the legacy
       // route, byte for byte as in earlier releases. An origin check on POST
       // would add nothing while a cross-site GET can log the user out anyway.
-      if (c.req.method !== 'POST' && options.logout?.warnOnGet !== false) warnGetLogoutOnce()
+      if (c.req.method !== 'POST' && options.logout?.warnOnGet === true) warnGetLogoutOnce()
       return handleLogout(c, client, c.req.query('returnTo'), 302)
     }
     if (path === SESSION_PATH) return handleSession(c, client)

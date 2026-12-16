@@ -51,7 +51,8 @@ export interface LogoutOptions {
   allowGet?: boolean
   /**
    * Print a one-time deprecation warning (per process or isolate) the first
-   * time `GET /auth/logout` is used. Defaults to `true`. Set `false` to silence it.
+   * time `GET /auth/logout` is used. Defaults to `false`, so log output is
+   * unchanged for existing apps. Set `true` to be reminded to migrate.
    */
   warnOnGet?: boolean
   /**
