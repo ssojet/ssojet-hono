@@ -126,14 +126,21 @@ describe('readLimitedBody', () => {
   })
 })
 
-describe('POST /auth/logout', () => {
+/** GET turned off: POST is the only way to log out, and it is origin-checked. */
+const STRICT: SsojetOptions = { ...TEST_OPTIONS, logout: { allowGet: false } }
+
+function strictApp(setup?: (app: Hono) => void) {
+  return buildApp(STRICT, setup)
+}
+
+describe('POST /auth/logout with allowGet: false', () => {
   it.each([
     ['Sec-Fetch-Site: same-origin', { 'sec-fetch-site': 'same-origin' }],
     ['Sec-Fetch-Site: none', { 'sec-fetch-site': 'none' }],
     ['a same-origin Origin', { origin: APP }],
     ['a same-origin Referer', { referer: `${APP}/account` }],
   ])('logs out and redirects 303 with %s', async (_name, headers) => {
-    const app = buildApp()
+    const app = strictApp()
     const session = await completeLogin(app)
     const res = await post(app, '/auth/logout', { ...headers, cookie: session })
     expect(res.status).toBe(303)
@@ -155,7 +162,7 @@ describe('POST /auth/logout', () => {
     ['a cross-site Referer', { referer: 'https://evil.com/page' }],
     ['no origin headers', {}],
   ])('refuses %s with 403 and leaves the session alone', async (_name, headers) => {
-    const app = buildApp()
+    const app = strictApp()
     const session = await completeLogin(app)
     const res = await post(
       app,
@@ -173,7 +180,7 @@ describe('POST /auth/logout', () => {
 
   it('reads returnTo from a urlencoded form field', async () => {
     const res = await post(
-      buildApp(),
+      strictApp(),
       '/auth/logout',
       { origin: APP, ...FORM },
       'returnTo=%2Fgoodbye',
@@ -183,13 +190,13 @@ describe('POST /auth/logout', () => {
   })
 
   it('reads returnTo from the query string', async () => {
-    const res = await post(buildApp(), '/auth/logout?returnTo=%2Fgoodbye', { origin: APP })
+    const res = await post(strictApp(), '/auth/logout?returnTo=%2Fgoodbye', { origin: APP })
     expect(res.headers.get('location')).toBe(`${APP}/goodbye`)
   })
 
   it('prefers the form field over the query string', async () => {
     const res = await post(
-      buildApp(),
+      strictApp(),
       '/auth/logout?returnTo=%2Fquery',
       { origin: APP, ...FORM },
       'returnTo=%2Fform',
@@ -198,7 +205,7 @@ describe('POST /auth/logout', () => {
   })
 
   it('uses a body an earlier middleware already parsed', async () => {
-    const app = buildApp(TEST_OPTIONS, (a) =>
+    const app = strictApp((a) =>
       a.use('*', async (c, next) => {
         await c.req.parseBody()
         await next()
@@ -210,7 +217,7 @@ describe('POST /auth/logout', () => {
   })
 
   it('ignores a body consumed outside Hono that cannot be re-parsed', async () => {
-    const app = buildApp(TEST_OPTIONS, (a) =>
+    const app = strictApp((a) =>
       a.use('*', async (c, next) => {
         await c.req.raw.text()
         await next()
@@ -230,14 +237,14 @@ describe('POST /auth/logout', () => {
     'collapses a hostile returnTo (%s) to /',
     async (returnTo) => {
       const form = await post(
-        buildApp(),
+        strictApp(),
         '/auth/logout',
         { origin: APP, ...FORM },
         new URLSearchParams({ returnTo }).toString(),
       )
       expect(form.status).toBe(303)
       expect(form.headers.get('location')).toBe(`${APP}/`)
-      const query = await post(buildApp(), `/auth/logout?${new URLSearchParams({ returnTo })}`, {
+      const query = await post(strictApp(), `/auth/logout?${new URLSearchParams({ returnTo })}`, {
         origin: APP,
       })
       expect(query.headers.get('location')).toBe(`${APP}/`)
@@ -246,7 +253,7 @@ describe('POST /auth/logout', () => {
 
   it('ignores a repeated returnTo form field', async () => {
     const res = await post(
-      buildApp(),
+      strictApp(),
       '/auth/logout',
       { origin: APP, ...FORM },
       'returnTo=%2Fa&returnTo=%2Fb',
@@ -255,10 +262,10 @@ describe('POST /auth/logout', () => {
   })
 
   it('accepts an empty body and a non-form body', async () => {
-    const empty = await post(buildApp(), '/auth/logout', { origin: APP })
+    const empty = await post(strictApp(), '/auth/logout', { origin: APP })
     expect(empty.status).toBe(303)
     const json = await post(
-      buildApp(),
+      strictApp(),
       '/auth/logout',
       { origin: APP, 'content-type': 'application/json' },
       JSON.stringify({ returnTo: '/ignored' }),
@@ -269,7 +276,7 @@ describe('POST /auth/logout', () => {
 
   it('refuses a form body over the size cap with 413', async () => {
     const res = await post(
-      buildApp(),
+      strictApp(),
       '/auth/logout',
       { origin: APP, ...FORM },
       `returnTo=%2Fx&pad=${'a'.repeat(5000)}`,
@@ -280,7 +287,7 @@ describe('POST /auth/logout', () => {
 
   it('redirects to the IdP end_session_endpoint when advertised', async () => {
     mock.supportsEndSession = true
-    const app = buildApp()
+    const app = strictApp()
     const session = await completeLogin(app)
     const res = await post(
       app,
@@ -296,19 +303,68 @@ describe('POST /auth/logout', () => {
     expect(url.searchParams.get('id_token_hint')).toBeTruthy()
   })
 
-  it('is served when GET logout is disabled', async () => {
-    const res = await post(
-      buildApp({ ...TEST_OPTIONS, logout: { allowGet: false } }),
-      '/auth/logout',
-      {
-        origin: APP,
-      },
-    )
-    expect(res.status).toBe(303)
+  it('does not print the GET deprecation warning', async () => {
+    await post(strictApp(), '/auth/logout', { origin: APP })
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * The response origin/main gives for any method on /auth/logout: the legacy
+ * handler, 302, returnTo from the query only, no Cache-Control set by the SDK.
+ */
+async function expectLegacyLogout(res: Response, location: string) {
+  expect(res.status).toBe(302)
+  expect(res.headers.get('location')).toBe(location)
+  expect(res.headers.get('cache-control')).toBeNull()
+  expect(sessionCleared(res)).toBe(true)
+  expect(
+    res.headers.getSetCookie().some((c) => c.startsWith('__ssojet_tx=') && c.includes('Max-Age=0')),
+  ).toBe(true)
+  expect(await res.text()).toBe('')
+}
+
+describe('POST /auth/logout with default options', () => {
+  it.each([
+    ['a cross-origin POST', { origin: 'https://evil.com', 'sec-fetch-site': 'cross-site' }],
+    ['a header-less POST', {}],
+    ['a same-origin POST', { origin: APP }],
+  ])('backward compatibility: %s logs out exactly as before', async (_name, headers) => {
+    const app = buildApp()
+    const session = await completeLogin(app)
+    const res = await post(app, '/auth/logout?returnTo=%2Fbye', { ...headers, cookie: session })
+    await expectLegacyLogout(res, `${APP}/bye`)
+    const me = await app.request('/auth/session', {
+      headers: { cookie: cookieHeader(res.headers.getSetCookie()) },
+    })
+    expect((await me.json()).isAuthenticated).toBe(false)
   })
 
+  it('backward compatibility: ignores the body and reads returnTo from the query only', async () => {
+    const res = await post(
+      buildApp(),
+      '/auth/logout?returnTo=%2Fquery',
+      { ...FORM },
+      'returnTo=%2Fform',
+    )
+    await expectLegacyLogout(res, `${APP}/query`)
+  })
+
+  it('backward compatibility: does not cap the body', async () => {
+    const res = await post(buildApp(), '/auth/logout', { ...FORM }, `pad=${'a'.repeat(10_000)}`)
+    expect(res.status).toBe(302)
+  })
+
+  it.each(['https://evil.com', '//evil.com', 'javascript:alert(1)'])(
+    'still collapses a hostile query returnTo (%s) to /',
+    async (returnTo) => {
+      const res = await post(buildApp(), `/auth/logout?${new URLSearchParams({ returnTo })}`, {})
+      expect(res.headers.get('location')).toBe(`${APP}/`)
+    },
+  )
+
   it('does not print the GET deprecation warning', async () => {
-    await post(buildApp(), '/auth/logout', { origin: APP })
+    await post(buildApp(), '/auth/logout', {})
     expect(warn).not.toHaveBeenCalled()
   })
 })
