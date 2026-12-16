@@ -78,14 +78,17 @@ export function ssojet(options: SsojetOptions = {}): MiddlewareHandler {
     if (path === LOGIN_PATH) return handleLogin(c, client)
     if (path === CALLBACK_PATH) return handleCallback(c, client)
     if (path === LOGOUT_PATH) {
-      if (c.req.method === 'POST') return handlePostLogout(c, client)
-      // Every other method is the legacy route, unchanged unless the app opts out.
       if (options.logout?.allowGet === false) {
+        // GET is off: POST is the only way to log out, and it is origin-checked.
+        if (c.req.method === 'POST') return handlePostLogout(c, client)
         c.header('Allow', 'POST')
         c.header('Cache-Control', 'no-store')
         return c.json({ error: 'method_not_allowed' }, 405)
       }
-      if (options.logout?.warnOnGet !== false) warnGetLogoutOnce()
+      // GET is on (the default): every method, POST included, is the legacy
+      // route, byte for byte as in earlier releases. An origin check on POST
+      // would add nothing while a cross-site GET can log the user out anyway.
+      if (c.req.method !== 'POST' && options.logout?.warnOnGet !== false) warnGetLogoutOnce()
       return handleLogout(c, client, c.req.query('returnTo'), 302)
     }
     if (path === SESSION_PATH) return handleSession(c, client)

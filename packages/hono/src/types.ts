@@ -31,8 +31,12 @@ export interface SsojetOptions {
 }
 
 /**
- * Options for `/auth/logout`. `POST /auth/logout` is always served and only
- * accepts same-origin requests.
+ * Options for `/auth/logout`.
+ *
+ * While `allowGet` is `true` (the default) the route behaves exactly as in
+ * earlier releases for every method, POST included. With `allowGet: false`,
+ * POST is the only method served, and only for requests from the app's own
+ * origin (or a `trustedOrigins` entry).
  */
 export interface LogoutOptions {
   /**
@@ -40,7 +44,8 @@ export interface LogoutOptions {
    * always answered) as well. Defaults to `true` so existing logout links keep
    * working. A GET logout can be triggered by another site (for example with
    * an `<img>` tag), so set this to `false` once the app logs out with a POST
-   * form; GET then answers `405` with `Allow: POST`.
+   * form; GET then answers `405` with `Allow: POST` and POST becomes
+   * origin-checked (303 on success, 403 on refusal).
    * The next major version will default this to `false`.
    */
   allowGet?: boolean
