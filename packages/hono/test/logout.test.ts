@@ -1,10 +1,11 @@
-import { clearDiscoveryCache, clearJwksCache } from '@ssojet/server-js'
+import { ConfigError, clearDiscoveryCache, clearJwksCache } from '@ssojet/server-js'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetClientCache } from '../src/config.js'
 import {
   BodyTooLargeError,
-  isSameOriginRequest,
+  isAllowedLogoutRequest,
+  parseTrustedOrigins,
   readLimitedBody,
   resetGetLogoutWarning,
 } from '../src/logout.js'
@@ -68,7 +69,7 @@ function post(app: Hono, path: string, headers: Record<string, string>, body?: B
   return app.request(path, { method: 'POST', headers, ...(body !== undefined ? { body } : {}) })
 }
 
-describe('isSameOriginRequest', () => {
+describe('isAllowedLogoutRequest', () => {
   it.each([
     [{ 'sec-fetch-site': 'same-origin' }, true],
     [{ 'sec-fetch-site': 'none' }, true],
@@ -86,7 +87,70 @@ describe('isSameOriginRequest', () => {
     [{ referer: 'not a url' }, false],
     [{}, false],
   ])('%j -> %s', (headers, expected) => {
-    expect(isSameOriginRequest(new Headers(headers), APP)).toBe(expected)
+    expect(isAllowedLogoutRequest(new Headers(headers), APP)).toBe(expected)
+  })
+})
+
+describe('isAllowedLogoutRequest with trusted origins', () => {
+  const SPA = 'https://spa.example.com'
+  const trusted = new Set([SPA])
+  it.each([
+    [{ 'sec-fetch-site': 'cross-site', origin: SPA }, true],
+    [{ 'sec-fetch-site': 'same-site', origin: SPA }, true],
+    [{ 'sec-fetch-site': 'cross-site', origin: 'https://evil.com' }, false],
+    [{ 'sec-fetch-site': 'cross-site' }, false],
+    [{ 'sec-fetch-site': 'cross-site', origin: 'null' }, false],
+    [{ 'sec-fetch-site': 'cross-site', origin: APP }, false],
+    [{ origin: SPA }, true],
+    [{ origin: APP }, true],
+    [{ origin: 'https://evil.com' }, false],
+    [{ referer: `${SPA}/account` }, true],
+    [{ referer: 'https://evil.com/' }, false],
+    [{}, false],
+  ])('%j -> %s', (headers, expected) => {
+    expect(isAllowedLogoutRequest(new Headers(headers), APP, trusted)).toBe(expected)
+  })
+})
+
+describe('parseTrustedOrigins', () => {
+  it('accepts https origins and loopback http origins', () => {
+    const list = [
+      'https://app.example.com',
+      'https://app.example.com:8443',
+      'http://localhost:5173',
+      'http://127.0.0.1:3000',
+      'http://[::1]:8080',
+    ]
+    expect([...parseTrustedOrigins(list)]).toEqual(list)
+  })
+
+  it('accepts an absent or empty list', () => {
+    expect(parseTrustedOrigins(undefined).size).toBe(0)
+    expect(parseTrustedOrigins([]).size).toBe(0)
+  })
+
+  it.each([
+    'https://app.example.com/',
+    'https://app.example.com/path',
+    'https://app.example.com?x=1',
+    'https://user:pw@app.example.com',
+    'http://app.example.com',
+    'HTTPS://APP.EXAMPLE.COM',
+    'app.example.com',
+    'not a url',
+    '',
+    'ftp://app.example.com',
+  ])('rejects %j with ConfigError naming it', (entry) => {
+    expect(() => parseTrustedOrigins([entry])).toThrow(ConfigError)
+    expect(() => parseTrustedOrigins([entry])).toThrow(
+      `logout.trustedOrigins: ${JSON.stringify(entry)} is not an origin`,
+    )
+  })
+
+  it('makes ssojet() throw at construction', () => {
+    expect(() =>
+      ssojet({ ...TEST_OPTIONS, logout: { trustedOrigins: ['https://a.com/x'] } }),
+    ).toThrow(ConfigError)
   })
 })
 
@@ -306,6 +370,49 @@ describe('POST /auth/logout with allowGet: false', () => {
   it('does not print the GET deprecation warning', async () => {
     await post(strictApp(), '/auth/logout', { origin: APP })
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /auth/logout with allowGet: false and trustedOrigins', () => {
+  const SPA = 'https://spa.example.com'
+  const options: SsojetOptions = {
+    ...TEST_OPTIONS,
+    logout: { allowGet: false, trustedOrigins: [SPA] },
+  }
+
+  it.each([
+    [
+      'Sec-Fetch-Site: cross-site and a trusted Origin',
+      { 'sec-fetch-site': 'cross-site', origin: SPA },
+    ],
+    [
+      'Sec-Fetch-Site: same-site and a trusted Origin',
+      { 'sec-fetch-site': 'same-site', origin: SPA },
+    ],
+    ['a trusted Origin alone', { origin: SPA }],
+    ['a trusted Referer alone', { referer: `${SPA}/account` }],
+  ])('logs out and redirects 303 with %s', async (_name, headers) => {
+    const app = buildApp(options)
+    const session = await completeLogin(app)
+    const res = await post(app, '/auth/logout?returnTo=%2Fbye', { ...headers, cookie: session })
+    expect(res.status).toBe(303)
+    expect(res.headers.get('location')).toBe(`${APP}/bye`)
+    expect(sessionCleared(res)).toBe(true)
+  })
+
+  it.each([
+    [
+      'Sec-Fetch-Site: cross-site and an untrusted Origin',
+      { 'sec-fetch-site': 'cross-site', origin: 'https://evil.com' },
+    ],
+    ['Sec-Fetch-Site: cross-site without Origin', { 'sec-fetch-site': 'cross-site' }],
+    ['an untrusted Origin', { origin: 'https://evil.com' }],
+  ])('refuses %s with 403 and leaves the session alone', async (_name, headers) => {
+    const app = buildApp(options)
+    const session = await completeLogin(app)
+    const res = await post(app, '/auth/logout', { ...headers, cookie: session })
+    expect(res.status).toBe(403)
+    expect(anySessionCookie(res)).toBe(false)
   })
 })
 
