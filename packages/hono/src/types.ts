@@ -54,6 +54,15 @@ export interface LogoutOptions {
    * time `GET /auth/logout` is used. Defaults to `true`. Set `false` to silence it.
    */
   warnOnGet?: boolean
+  /**
+   * Extra origins allowed to POST `/auth/logout` once `allowGet` is `false`,
+   * for a browser app served from another origin than `appBaseUrl`
+   * (e.g. `https://app.example.com`). Exact origins only: scheme, host and
+   * optional port, no path or trailing slash, https unless the host is
+   * `localhost`, `127.0.0.1` or `[::1]`. Invalid entries throw `ConfigError`
+   * when `ssojet()` is called.
+   */
+  trustedOrigins?: string[]
 }
 
 /**

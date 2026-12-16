@@ -11,9 +11,10 @@ import {
 } from './cookies.js'
 import {
   BodyTooLargeError,
+  isAllowedLogoutRequest,
   isFormContentType,
-  isSameOriginRequest,
   MAX_LOGOUT_BODY_BYTES,
+  parseTrustedOrigins,
   readLimitedBody,
   returnToFromForm,
   warnGetLogoutOnce,
@@ -70,6 +71,8 @@ export function isSecure(client: SSOJetClient): boolean {
 }
 
 export function ssojet(options: SsojetOptions = {}): MiddlewareHandler {
+  // Validated now, so a bad entry fails at startup rather than on a logout.
+  const trustedOrigins = parseTrustedOrigins(options.logout?.trustedOrigins)
   return async (c, next) => {
     const client = getClient(options, envFrom(c))
     clientByContext.set(c, client)
@@ -80,7 +83,7 @@ export function ssojet(options: SsojetOptions = {}): MiddlewareHandler {
     if (path === LOGOUT_PATH) {
       if (options.logout?.allowGet === false) {
         // GET is off: POST is the only way to log out, and it is origin-checked.
-        if (c.req.method === 'POST') return handlePostLogout(c, client)
+        if (c.req.method === 'POST') return handlePostLogout(c, client, trustedOrigins)
         c.header('Allow', 'POST')
         c.header('Cache-Control', 'no-store')
         return c.json({ error: 'method_not_allowed' }, 405)
@@ -151,13 +154,19 @@ async function handleCallback(c: Context, client: SSOJetClient): Promise<Respons
 }
 
 /**
- * POST /auth/logout. Same-origin only (see logout.ts for the rules); a refused
+ * POST /auth/logout with GET turned off. Same-origin or a trusted origin only
+ * (see logout.ts for the rules); a refused
  * request gets 403 and its cookies are left untouched. `returnTo` comes from a
  * urlencoded form field, else the query string.
  */
-async function handlePostLogout(c: Context, client: SSOJetClient): Promise<Response> {
+async function handlePostLogout(
+  c: Context,
+  client: SSOJetClient,
+  trustedOrigins: ReadonlySet<string>,
+): Promise<Response> {
   c.header('Cache-Control', 'no-store')
-  if (!isSameOriginRequest(c.req.raw.headers, new URL(client.config.appBaseUrl).origin)) {
+  const appOrigin = new URL(client.config.appBaseUrl).origin
+  if (!isAllowedLogoutRequest(c.req.raw.headers, appOrigin, trustedOrigins)) {
     return c.json({ error: 'forbidden' }, 403)
   }
   let returnTo: string | undefined
