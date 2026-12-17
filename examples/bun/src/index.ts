@@ -19,7 +19,7 @@ app.get('/', (c) => {
        <ul>
          <li><a href="/profile">/profile</a> — your verified claims (JSON)</li>
          <li><a href="/api/token">/api/token</a> — a live access token</li>
-         <li><a href="/auth/logout">/auth/logout</a> — log out</li>
+         <li><form method="post" action="/auth/logout"><button>Log out</button></form></li>
        </ul>`,
     )
   }

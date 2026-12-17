@@ -182,7 +182,7 @@ GET /auth/login
 
 GET /auth/callback
 
-GET /auth/logout
+POST /auth/logout   (origin-checked once GET is turned off; GET is deprecated, see Logout)
 
 GET /auth/session
 ```
@@ -297,10 +297,60 @@ is at least 32 characters.
 
 # Logout
 
-`/auth/logout` currently clears the local application session.
+SSOJet does not currently advertise an OpenID Connect `end_session_endpoint`. Until it does, `/auth/logout` clears the local session cookie; the identity-provider session is not ended. The SDK reads the provider's discovery document at runtime, so full RP-initiated logout begins working automatically once the endpoint is available — no code change required.
 
-When SSOJet exposes the OpenID Connect
-`end_session_endpoint`, full RP-Initiated Logout will work automatically without requiring any SDK changes.
+Log out with a POST form:
+
+```html
+<form method="post" action="/auth/logout">
+  <input type="hidden" name="returnTo" value="/goodbye" />
+  <button type="submit">Log out</button>
+</form>
+```
+
+While GET logout is allowed (the default), `POST /auth/logout` behaves exactly as in earlier releases: `302` to the same redirect, `returnTo` from the query string, no origin check. Checking POST would protect nothing while a cross-site GET can log the user out anyway.
+
+Once you set `logout: { allowGet: false }`, POST is the only way to log out and it is hardened: it answers `303 See Other` with the same redirect, `returnTo` is read from the form field, else from the query string, and goes through the same open-redirect check as login. Form bodies over 4 KB are refused with `413`. If an earlier middleware already read the body with `c.req.parseBody()`, its result is reused.
+
+**Cross-site request protection (with `allowGet: false`).** The POST route then only accepts requests from your own origin, or from an origin listed in `logout.trustedOrigins`, using standard origin verification (OWASP CSRF Prevention Cheat Sheet, "Fetch Metadata" and "Verifying Origin With Standard Headers"):
+
+1. `Sec-Fetch-Site: same-origin` or `none` is accepted; `same-site` or `cross-site` is accepted only when `Origin` is in `logout.trustedOrigins`.
+2. Without it, `Origin` must equal the origin of `APP_BASE_URL` or be in `logout.trustedOrigins`.
+3. With neither header, `Referer` must be on one of those origins.
+4. Otherwise the answer is `403` and the session is left alone.
+
+No CSRF token is needed: browsers set these headers and page scripts cannot forge them. `APP_BASE_URL` must be the public URL users see.
+
+## GET logout is deprecated
+
+`GET /auth/logout` still works exactly as before, so existing `<a href="/auth/logout">` links keep working. It is deprecated because any other site can log your users out with it (for example with an `<img>` tag). Set `logout: { warnOnGet: true }` to have the first GET logout in a process (or Worker isolate) print one `console.warn` as a reminder to migrate. It is off by default, so your log output does not change.
+
+```ts
+app.use('*', ssojet({
+  logout: {
+    allowGet: false, // GET /auth/logout answers 405 with `Allow: POST`
+    // warnOnGet: true, // or keep GET and print a one-time reminder
+    // trustedOrigins: ['https://app.example.com'], // a browser app on another origin
+  },
+}))
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `logout.allowGet` | `true` | Serve `GET /auth/logout` (and any other non-POST method, as before). When `false`, those answer `405` with `Allow: POST`. |
+| `logout.warnOnGet` | `false` | Print a one-time deprecation warning when GET is used. |
+| `logout.trustedOrigins` | `[]` | Extra origins allowed to POST `/auth/logout` once `allowGet` is `false`. Exact origins only (`https://app.example.com`, no path or trailing slash; `http` only for `localhost`, `127.0.0.1`, `[::1]`). A bad entry throws `ConfigError` when `ssojet()` is called. |
+
+**Browser app on another origin.** If your front end is served from a different origin than this API (for example `app.example.com` calling `api.example.com`), its logout POST is cross-origin and is refused by default once GET is off. List that origin in `logout.trustedOrigins`. Sibling subdomains count too: `same-site` is not `same-origin`.
+
+**Migrating.** Replace logout links with the form above, then set `logout: { allowGet: false }`. The next major version will default `allowGet` to `false`. A deprecated link looks like this and keeps working until then:
+
+```html
+<!-- Deprecated: works while logout.allowGet is true (the default in 0.x). -->
+<a href="/auth/logout">Log out</a>
+```
+
+**When you turn GET off.** Until now `/auth/logout` logged out on any HTTP method with no origin check, and with the default options it still does. After `allowGet: false`, a `POST` needs a same-origin or trusted-origin request: a cross-site form post, or a non-browser client sending none of `Sec-Fetch-Site`, `Origin` or `Referer`, gets `403`. A server-side client can send `Origin: <APP_BASE_URL>`.
 
 ---
 

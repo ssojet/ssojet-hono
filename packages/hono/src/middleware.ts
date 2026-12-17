@@ -9,6 +9,16 @@ import {
   writeSessionCookie,
   writeTransactionCookie,
 } from './cookies.js'
+import {
+  BodyTooLargeError,
+  isAllowedLogoutRequest,
+  isFormContentType,
+  MAX_LOGOUT_BODY_BYTES,
+  parseTrustedOrigins,
+  readLimitedBody,
+  returnToFromForm,
+  warnGetLogoutOnce,
+} from './logout.js'
 import type { SSOJetContextValue, SsojetOptions } from './types.js'
 
 const LOGIN_PATH = '/auth/login'
@@ -61,6 +71,8 @@ export function isSecure(client: SSOJetClient): boolean {
 }
 
 export function ssojet(options: SsojetOptions = {}): MiddlewareHandler {
+  // Validated now, so a bad entry fails at startup rather than on a logout.
+  const trustedOrigins = parseTrustedOrigins(options.logout?.trustedOrigins)
   return async (c, next) => {
     const client = getClient(options, envFrom(c))
     clientByContext.set(c, client)
@@ -68,7 +80,20 @@ export function ssojet(options: SsojetOptions = {}): MiddlewareHandler {
     const path = c.req.path
     if (path === LOGIN_PATH) return handleLogin(c, client)
     if (path === CALLBACK_PATH) return handleCallback(c, client)
-    if (path === LOGOUT_PATH) return handleLogout(c, client)
+    if (path === LOGOUT_PATH) {
+      if (options.logout?.allowGet === false) {
+        // GET is off: POST is the only way to log out, and it is origin-checked.
+        if (c.req.method === 'POST') return handlePostLogout(c, client, trustedOrigins)
+        c.header('Allow', 'POST')
+        c.header('Cache-Control', 'no-store')
+        return c.json({ error: 'method_not_allowed' }, 405)
+      }
+      // GET is on (the default): every method, POST included, is the legacy
+      // route, byte for byte as in earlier releases. An origin check on POST
+      // would add nothing while a cross-site GET can log the user out anyway.
+      if (c.req.method !== 'POST' && options.logout?.warnOnGet === true) warnGetLogoutOnce()
+      return handleLogout(c, client, c.req.query('returnTo'), 302)
+    }
     if (path === SESSION_PATH) return handleSession(c, client)
 
     await populateSession(c, client)
@@ -128,7 +153,48 @@ async function handleCallback(c: Context, client: SSOJetClient): Promise<Respons
   }
 }
 
-async function handleLogout(c: Context, client: SSOJetClient): Promise<Response> {
+/**
+ * POST /auth/logout with GET turned off. Same-origin or a trusted origin only
+ * (see logout.ts for the rules); a refused
+ * request gets 403 and its cookies are left untouched. `returnTo` comes from a
+ * urlencoded form field, else the query string.
+ */
+async function handlePostLogout(
+  c: Context,
+  client: SSOJetClient,
+  trustedOrigins: ReadonlySet<string>,
+): Promise<Response> {
+  c.header('Cache-Control', 'no-store')
+  const appOrigin = new URL(client.config.appBaseUrl).origin
+  if (!isAllowedLogoutRequest(c.req.raw.headers, appOrigin, trustedOrigins)) {
+    return c.json({ error: 'forbidden' }, 403)
+  }
+  let returnTo: string | undefined
+  if (isFormContentType(c.req.header('content-type'))) {
+    if (c.req.raw.bodyUsed) {
+      // An earlier middleware already read the body through Hono; reuse its parse.
+      const parsed = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>)
+      const value = parsed.returnTo
+      returnTo = typeof value === 'string' ? value : undefined
+    } else {
+      try {
+        returnTo = returnToFromForm(await readLimitedBody(c.req.raw, MAX_LOGOUT_BODY_BYTES))
+      } catch (err) {
+        if (!(err instanceof BodyTooLargeError)) throw err
+        c.header('Connection', 'close')
+        return c.json({ error: 'payload_too_large' }, 413)
+      }
+    }
+  }
+  return handleLogout(c, client, returnTo ?? c.req.query('returnTo'), 303)
+}
+
+async function handleLogout(
+  c: Context,
+  client: SSOJetClient,
+  returnTo: string | undefined,
+  status: 302 | 303,
+): Promise<Response> {
   const cookie = readSessionCookie(c)
   let idToken: string | undefined
   if (cookie) {
@@ -138,14 +204,13 @@ async function handleLogout(c: Context, client: SSOJetClient): Promise<Response>
       /* anonymous */
     }
   }
-  const returnTo = c.req.query('returnTo')
   const { redirectTo } = await client.logout({
     ...(returnTo ? { returnTo } : {}),
     ...(idToken ? { idToken } : {}),
   })
   clearSessionCookie(c)
   clearTransactionCookie(c)
-  return c.redirect(redirectTo, 302)
+  return c.redirect(redirectTo, status)
 }
 
 /** Body of GET /auth/session. The same shape in every SSOJet adapter. */
